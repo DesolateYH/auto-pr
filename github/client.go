@@ -24,10 +24,12 @@ type Client struct {
 }
 
 type RepositoryInfo struct {
-	Owner   string
-	Name    string
-	CloneURL string
-	LocalPath string
+	Owner       string
+	Name        string
+	CloneURL    string
+	LocalPath   string
+	OriginalOwner string // Original owner before forking (if applicable)
+	IsFork      bool     // Whether this is a forked repository
 }
 
 type PullRequest struct {
@@ -123,6 +125,124 @@ func (c *Client) ValidateRepository(repo *RepositoryInfo) error {
 	}
 	return nil
 }
+
+// GetAuthenticatedUser returns the authenticated user's information
+func (c *Client) GetAuthenticatedUser() (*github.User, error) {
+	user, _, err := c.Client.Users.Get(c.ctx, "")
+	if err != nil {
+		return nil, fmt.Errorf("failed to get authenticated user: %w", err)
+	}
+	return user, nil
+}
+
+// CheckRepositoryPermissions checks if the user has write access to the repository
+func (c *Client) CheckRepositoryPermissions(repo *RepositoryInfo) (bool, error) {
+	// Get repository permissions
+	repoInfo, _, err := c.Client.Repositories.Get(c.ctx, repo.Owner, repo.Name)
+	if err != nil {
+		return false, fmt.Errorf("failed to get repository info: %w", err)
+	}
+
+	// Check if user has push access
+	if repoInfo.Permissions != nil && repoInfo.Permissions["push"] {
+		return true, nil
+	}
+
+	// If permissions are nil or false, check if user is the owner
+	authUser, err := c.GetAuthenticatedUser()
+	if err != nil {
+		return false, err
+	}
+
+	if authUser.Login != nil && *authUser.Login == repo.Owner {
+		return true, nil
+	}
+
+	return false, nil
+}
+
+// ForkRepository forks the repository to the authenticated user's account
+func (c *Client) ForkRepository(repo *RepositoryInfo) (*RepositoryInfo, error) {
+	authUser, err := c.GetAuthenticatedUser()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get authenticated user: %w", err)
+	}
+
+	if authUser.Login == nil {
+		return nil, fmt.Errorf("authenticated user login is nil")
+	}
+
+	// Create fork
+	fork, _, err := c.Client.Repositories.CreateFork(c.ctx, repo.Owner, repo.Name, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fork repository %s/%s: %w", repo.Owner, repo.Name, err)
+	}
+
+	// Create new repository info for the fork
+	forkedRepo := &RepositoryInfo{
+		Owner:     *fork.Owner.Login,
+		Name:      *fork.Name,
+		CloneURL:  *fork.CloneURL,
+		LocalPath: filepath.Join(c.tempDir, fmt.Sprintf("%s-%s", *fork.Owner.Login, *fork.Name)),
+	}
+
+	return forkedRepo, nil
+}
+
+// EnsureWritableRepository ensures we have a writable repository (either original or forked)
+func (c *Client) EnsureWritableRepository(repo *RepositoryInfo) (*RepositoryInfo, error) {
+	// First check if we have write access to the original repository
+	hasWriteAccess, err := c.CheckRepositoryPermissions(repo)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check repository permissions: %w", err)
+	}
+
+	if hasWriteAccess {
+		// We have write access, use the original repository
+		repo.LocalPath = filepath.Join(c.tempDir, fmt.Sprintf("%s-%s", repo.Owner, repo.Name))
+		repo.IsFork = false
+		repo.OriginalOwner = ""
+		return repo, nil
+	}
+
+	// No write access, fork the repository
+	fmt.Printf("No write access to %s/%s, forking repository...\n", repo.Owner, repo.Name)
+	forkedRepo, err := c.ForkRepository(repo)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fork repository: %w", err)
+	}
+
+	// Set fork information
+	forkedRepo.IsFork = true
+	forkedRepo.OriginalOwner = repo.Owner
+
+	fmt.Printf("Successfully forked to %s/%s\n", forkedRepo.Owner, forkedRepo.Name)
+	return forkedRepo, nil
+}
+
+// CreatePullRequestFromFork creates a PR from a fork to the original repository
+func (c *Client) CreatePullRequestFromFork(forkedRepo *RepositoryInfo, title, description, branchName string) (*github.PullRequest, error) {
+	if !forkedRepo.IsFork || forkedRepo.OriginalOwner == "" {
+		return nil, fmt.Errorf("repository is not a fork or original owner is not specified")
+	}
+
+	// Create new pull request
+	newPR := &github.NewPullRequest{
+		Title:               &title,
+		Head:                &branchName, // Branch in the fork
+		Base:                github.String("main"), // Target branch in original repo
+		Body:                &description,
+		Draft:               github.Bool(false), // Can be made configurable
+	}
+
+	pr, _, err := c.Client.PullRequests.Create(c.ctx, forkedRepo.OriginalOwner, forkedRepo.Name, newPR)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create pull request: %w", err)
+	}
+
+	return pr, nil
+}
+
 
 func (c *Client) CloneRepository(repo *RepositoryInfo) error {
 	// Create temp directory

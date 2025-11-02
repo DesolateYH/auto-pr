@@ -10,6 +10,7 @@ Automated Pull Request Creator using Claude Code analysis. This tool automatical
 - **Configurable Scopes**: Focus on specific types of issues (security, performance, code quality, etc.)
 - **GitHub Integration**: Seamlessly works with GitHub repositories and APIs
 - **Claude Code Integration**: Leverages Claude Code's powerful analysis capabilities
+- **Automatic Forking**: Automatically forks repositories when you don't have write access, then creates PRs back to the original repository
 - **Dry Run Mode**: Preview what PRs would be created without actually creating them
 
 ## Installation
@@ -251,11 +252,15 @@ Failed PRs:
 
 ## How It Works
 
-1. **Repository Cloning**: The tool clones the target repository to a temporary directory
-2. **Claude Code Analysis**: Uses Claude Code to analyze the codebase for issues and improvements
-3. **Result Processing**: Processes Claude's analysis results and filters them based on configuration
-4. **PR Creation**: Creates draft pull requests with detailed descriptions and code changes
-5. **Cleanup**: Removes temporary files and cloned repositories
+1. **Repository Access Check**: The tool checks if you have write access to the target repository
+2. **Automatic Forking (if needed)**: If you don't have write access, the tool automatically forks the repository to your account
+3. **Repository Cloning**: The tool clones the repository (original or forked) to a temporary directory
+4. **Claude Code Analysis**: Uses Claude Code to analyze the codebase for issues and improvements
+5. **Result Processing**: Processes Claude's analysis results and filters them based on configuration
+6. **PR Creation**: Creates draft pull requests:
+   - If you have write access: Creates PR directly in the original repository
+   - If repository was forked: Creates PR from your fork back to the original repository
+7. **Cleanup**: Removes temporary files and cloned repositories
 
 ## GitHub Token Setup
 

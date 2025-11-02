@@ -76,8 +76,21 @@ func (p *PRCreator) CreatePR(repo *gh.RepositoryInfo, result claude.AnalysisResu
 		IsDraft:     p.config.PR.CreateDrafts,
 	}
 
-	// Create the PR
-	pullRequest, err := p.ghClient.CreatePullRequest(repo, prRequest)
+	// Create the PR - use different method based on whether repo is a fork
+	var pullRequest *github.PullRequest
+	var err error
+
+	if repo.IsFork {
+		// Create PR from fork to original repository
+		log.Printf("Creating PR from fork %s/%s to original repository %s/%s",
+			repo.Owner, repo.Name, repo.OriginalOwner, repo.Name)
+		pullRequest, err = p.ghClient.CreatePullRequestFromFork(repo, prRequest.Title, prRequest.Description, prRequest.BranchName)
+	} else {
+		// Create PR in the same repository using the existing method
+		log.Printf("Creating PR in repository %s/%s", repo.Owner, repo.Name)
+		pullRequest, err = p.ghClient.CreatePullRequest(repo, prRequest)
+	}
+
 	if err != nil {
 		return &PRCreationResult{
 			AnalysisResult: result,

@@ -78,6 +78,16 @@ func (a *Analyzer) AnalyzeRepository(repoURL string) (*AnalysisReport, error) {
 
 		log.Printf("Repository validated: %s/%s", repo.Owner, repo.Name)
 
+		// Ensure we have a writable repository (fork if necessary)
+		writableRepo, err := a.ghClient.EnsureWritableRepository(repo)
+		if err != nil {
+			return nil, fmt.Errorf("failed to ensure writable repository: %w", err)
+		}
+
+		// Use the writable repository for the rest of the process
+		repo = writableRepo
+		log.Printf("Using writable repository: %s/%s", repo.Owner, repo.Name)
+
 		// Clone repository
 		if err := a.ghClient.CloneRepository(repo); err != nil {
 			return nil, fmt.Errorf("failed to clone repository: %w", err)
