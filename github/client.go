@@ -227,11 +227,23 @@ func (c *Client) EnsureWritableRepository(repo *RepositoryInfo) (*RepositoryInfo
 		return repo, nil
 	}
 
-	// No write access, fork the repository
-	fmt.Printf("No write access to %s/%s, forking repository...\n", repo.Owner, repo.Name)
+	// No write access, try to fork the repository
+	fmt.Printf("No write access to %s/%s, attempting to fork repository...\n", repo.Owner, repo.Name)
 	forkedRepo, err := c.ForkRepository(repo)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fork repository: %w", err)
+		// Fork failed, provide manual fork instructions
+		return nil, fmt.Errorf(`failed to fork repository automatically: %w
+
+Manual fork workaround:
+1. Go to: https://github.com/%s/%s
+2. Click the 'Fork' button in the top right
+3. Wait for the fork to complete
+4. Run the tool again with your fork: ./auto-pr.exe -repo https://github.com/YOUR_USERNAME/%s
+
+Alternative solutions:
+- Ensure your GitHub token has the 'repo' scope
+- Check if the repository allows forking (some private repos disable it)
+- Verify you haven't exceeded GitHub's fork rate limits`, err, repo.Owner, repo.Name, repo.Name)
 	}
 
 	// Set fork information

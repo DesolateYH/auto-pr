@@ -294,12 +294,29 @@ Failed PRs:
 - Verify you haven't exceeded GitHub's API rate limits
 
 #### 2. "failed to fork repository: permission denied"
-**Problem**: Cannot fork the target repository.
+**Problem**: Cannot fork the target repository automatically.
 
-**Solution**:
-- Check if the repository allows forking (some private repositories disable forking)
+**Solutions**:
+
+**Option A: Fix Token Permissions**
 - Ensure your token has the `repo` scope
+- Check if the repository allows forking (some private repositories disable forking)
 - Verify you haven't exceeded fork limits for your account
+
+**Option B: Manual Fork (Recommended)**
+If automatic forking fails, you can manually fork the repository:
+
+1. **Fork Manually**:
+   - Go to: https://github.com/owner/repository-name
+   - Click the "Fork" button in the top right corner
+   - Wait for the fork to complete
+
+2. **Use Your Fork**:
+   ```bash
+   ./auto-pr.exe -repo https://github.com/YOUR_USERNAME/repository-name
+   ```
+
+The tool will detect that you're using your own fork and create the PR back to the original repository automatically.
 
 #### 3. Claude CLI timeout issues
 **Problem**: Analysis takes too long and times out.
