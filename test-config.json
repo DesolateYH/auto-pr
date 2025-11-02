@@ -1,0 +1,28 @@
+{
+  "github": {
+    "token": "please_set_your_github_token_here",
+    "base_url": "https://api.github.com",
+    "timeout": 30000
+  },
+  "claude": {
+    "analysis_prompt": "Please analyze this repository for potential improvements.",
+    "output_format": "json",
+    "timeout": 60000
+  },
+  "analysis": {
+    "scope": "comprehensive",
+    "max_files": 20,
+    "exclude_patterns": ["*.log", "*.tmp", "node_modules/*", ".git/*", "vendor/*"]
+  },
+  "pr": {
+    "create_drafts": true,
+    "branch_prefix": "auto-pr/",
+    "pr_title_template": "Auto-PR: {{.Category}} - {{.Title}}",
+    "pr_body_template": "## Summary\n\n{{.Description}}\n\n---\n\n🤖 Generated with auto-pr"
+  },
+  "general": {
+    "log_level": "info",
+    "temp_dir": "/tmp/auto-pr",
+    "cleanup_temp": true
+  }
+}

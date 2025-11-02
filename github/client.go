@@ -174,14 +174,16 @@ func (c *Client) ForkRepository(repo *RepositoryInfo) (*RepositoryInfo, error) {
 
 	// First check if fork already exists
 	existingFork, _, err := c.Client.Repositories.Get(c.ctx, *authUser.Login, repo.Name)
-	if err == nil && existingFork.GetFork() && existingFork.GetParent().GetFullName() == fmt.Sprintf("%s/%s", repo.Owner, repo.Name) {
+	if err == nil && existingFork.GetFork() && existingFork.GetParent() != nil && existingFork.GetParent().GetFullName() == fmt.Sprintf("%s/%s", repo.Owner, repo.Name) {
 		// Fork already exists, use it
 		fmt.Printf("Using existing fork: %s/%s\n", *authUser.Login, repo.Name)
 		return &RepositoryInfo{
-			Owner:     *authUser.Login,
-			Name:      repo.Name,
-			CloneURL:  *existingFork.CloneURL,
-			LocalPath: filepath.Join(c.tempDir, fmt.Sprintf("%s-%s", *authUser.Login, repo.Name)),
+			Owner:         *authUser.Login,
+			Name:          repo.Name,
+			CloneURL:      *existingFork.CloneURL,
+			LocalPath:     filepath.Join(c.tempDir, fmt.Sprintf("%s-%s", *authUser.Login, repo.Name)),
+			OriginalOwner: repo.Owner,
+			IsFork:        true,
 		}, nil
 	}
 
@@ -260,10 +262,13 @@ func (c *Client) CreatePullRequestFromFork(forkedRepo *RepositoryInfo, title, de
 		return nil, fmt.Errorf("repository is not a fork or original owner is not specified")
 	}
 
+	// For fork PRs, head must be in format "forkOwner:branchName"
+	headBranch := fmt.Sprintf("%s:%s", forkedRepo.Owner, branchName)
+
 	// Create new pull request
 	newPR := &github.NewPullRequest{
 		Title:               &title,
-		Head:                &branchName, // Branch in the fork
+		Head:                &headBranch, // Branch in the fork (format: forkOwner:branchName)
 		Base:                github.String("main"), // Target branch in original repo
 		Body:                &description,
 		Draft:               github.Bool(false), // Can be made configurable
@@ -271,7 +276,8 @@ func (c *Client) CreatePullRequestFromFork(forkedRepo *RepositoryInfo, title, de
 
 	pr, _, err := c.Client.PullRequests.Create(c.ctx, forkedRepo.OriginalOwner, forkedRepo.Name, newPR)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create pull request: %w", err)
+		return nil, fmt.Errorf("failed to create pull request from %s to %s/%s: %w",
+			headBranch, forkedRepo.OriginalOwner, forkedRepo.Name, err)
 	}
 
 	return pr, nil
