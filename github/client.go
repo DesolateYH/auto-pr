@@ -270,11 +270,34 @@ func (c *Client) CreatePullRequestFromFork(forkedRepo *RepositoryInfo, title, de
 	log.Printf("Creating PR from fork: head=%s, base=main, target_repo=%s/%s",
 		headBranch, forkedRepo.OriginalOwner, forkedRepo.Name)
 
+	// Check if original repository allows PRs
+	origRepo, _, err := c.Client.Repositories.Get(c.ctx, forkedRepo.OriginalOwner, forkedRepo.Name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get original repository info: %w", err)
+	}
+
+	// Check repository settings that might affect PR creation
+	if !origRepo.GetAllowSquashMerge() && !origRepo.GetAllowMergeCommit() && !origRepo.GetAllowRebaseMerge() {
+		log.Printf("Warning: Original repository %s/%s may have PR restrictions", forkedRepo.OriginalOwner, forkedRepo.Name)
+	}
+
+	// Check if repository is archived
+	if origRepo.GetArchived() {
+		return nil, fmt.Errorf("cannot create PR: repository %s/%s is archived", forkedRepo.OriginalOwner, forkedRepo.Name)
+	}
+
+	// Try to detect default branch
+	defaultBranch := "main"
+	if origRepo.DefaultBranch != nil && *origRepo.DefaultBranch != "" {
+		defaultBranch = *origRepo.DefaultBranch
+		log.Printf("Using default branch: %s", defaultBranch)
+	}
+
 	// Create new pull request
 	newPR := &github.NewPullRequest{
 		Title:               &title,
 		Head:                &headBranch, // Branch in the fork (format: forkOwner:branchName)
-		Base:                github.String("main"), // Target branch in original repo
+		Base:                &defaultBranch, // Target branch in original repo
 		Body:                &description,
 		Draft:               github.Bool(false), // Can be made configurable
 	}

@@ -303,13 +303,12 @@ func (p *PRCreator) generateBranchName(result claude.AnalysisResult) string {
 	// Add timestamp to avoid conflicts
 	timestamp := time.Now().Format("20060102-150405")
 
-	// Simplified branch name format for maximum compatibility
-	branchName := fmt.Sprintf("%s-%s-%s", prefix, result.Category, timestamp)
+	// Extremely simple branch name format for GitHub API compatibility
+	branchName := fmt.Sprintf("pr-%s-%s", result.Category, timestamp)
 
-	// Add safe title as suffix if it's short enough
-	if safeTitle != "" && len(safeTitle) < 10 {
-		branchName = fmt.Sprintf("%s-%s-%s-%s", prefix, result.Category, safeTitle, timestamp)
-	}
+	// Alternative: try different formats if needed
+	// branchName := fmt.Sprintf("fix-%s", timestamp)
+	// branchName := fmt.Sprintf("update-%s", timestamp)
 
 	// Ensure branch name is valid for Git and GitHub API
 	branchName = strings.ReplaceAll(branchName, "--", "-")
