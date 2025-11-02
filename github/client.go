@@ -172,10 +172,32 @@ func (c *Client) ForkRepository(repo *RepositoryInfo) (*RepositoryInfo, error) {
 		return nil, fmt.Errorf("authenticated user login is nil")
 	}
 
+	// First check if fork already exists
+	existingFork, _, err := c.Client.Repositories.Get(c.ctx, *authUser.Login, repo.Name)
+	if err == nil && existingFork.GetFork() && existingFork.GetParent().GetFullName() == fmt.Sprintf("%s/%s", repo.Owner, repo.Name) {
+		// Fork already exists, use it
+		fmt.Printf("Using existing fork: %s/%s\n", *authUser.Login, repo.Name)
+		return &RepositoryInfo{
+			Owner:     *authUser.Login,
+			Name:      repo.Name,
+			CloneURL:  *existingFork.CloneURL,
+			LocalPath: filepath.Join(c.tempDir, fmt.Sprintf("%s-%s", *authUser.Login, repo.Name)),
+		}, nil
+	}
+
 	// Create fork
 	fork, _, err := c.Client.Repositories.CreateFork(c.ctx, repo.Owner, repo.Name, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fork repository %s/%s: %w", repo.Owner, repo.Name, err)
+		// Provide more helpful error messages for common issues
+		if strings.Contains(err.Error(), "403") {
+			return nil, fmt.Errorf("failed to fork repository %s/%s: permission denied. Please ensure your GitHub token has the 'repo' scope and you have not exceeded fork limits. Error: %w", repo.Owner, repo.Name, err)
+		} else if strings.Contains(err.Error(), "404") {
+			return nil, fmt.Errorf("failed to fork repository %s/%s: repository not found or you don't have access. Error: %w", repo.Owner, repo.Name, err)
+		} else if strings.Contains(err.Error(), "409") {
+			return nil, fmt.Errorf("failed to fork repository %s/%s: repository already exists in your account. Error: %w", repo.Owner, repo.Name, err)
+		} else {
+			return nil, fmt.Errorf("failed to fork repository %s/%s: %w", repo.Owner, repo.Name, err)
+		}
 	}
 
 	// Create new repository info for the fork

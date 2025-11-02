@@ -266,12 +266,62 @@ Failed PRs:
 
 1. Go to GitHub Settings → Developer settings → Personal access tokens
 2. Generate a new token with the following scopes:
-   - `repo` (Full control of private repositories)
-   - `workflow` (Update GitHub Action workflows)
-3. Set the token as an environment variable:
+   - `repo` (Full control of private repositories) **Required for forking and PR creation**
+   - `workflow` (Update GitHub Action workflows) - Optional
+3. **Important Notes**:
+   - The `repo` scope is **essential** for automatic forking functionality
+   - Without proper permissions, you'll see "403 Resource not accessible" errors
+   - Make sure your account hasn't exceeded fork rate limits
+4. Set the token as an environment variable:
    ```bash
    export GITHUB_TOKEN=your_token_here
    ```
+   **Or on Windows**:
+   ```powershell
+   $env:GITHUB_TOKEN = "your_token_here"
+   ```
+
+## Troubleshooting
+
+### Common Issues
+
+#### 1. "403 Resource not accessible by personal access token"
+**Problem**: Your GitHub token lacks the necessary permissions.
+
+**Solution**:
+- Ensure your token has the `repo` scope
+- Check if the repository is private and you have access
+- Verify you haven't exceeded GitHub's API rate limits
+
+#### 2. "failed to fork repository: permission denied"
+**Problem**: Cannot fork the target repository.
+
+**Solution**:
+- Check if the repository allows forking (some private repositories disable forking)
+- Ensure your token has the `repo` scope
+- Verify you haven't exceeded fork limits for your account
+
+#### 3. Claude CLI timeout issues
+**Problem**: Analysis takes too long and times out.
+
+**Solution**:
+- Increase the timeout in your configuration file:
+  ```json
+  {
+    "claude": {
+      "timeout": 180000
+    }
+  }
+  ```
+- Use a more focused analysis scope (`-scope security` or `-scope performance`)
+
+#### 4. "Claude validation failed"
+**Problem**: Claude Code CLI is not properly installed or configured.
+
+**Solution**:
+- Install Claude Code: https://docs.claude.com/claude-code/installation
+- Run `claude --version` to verify installation
+- Check Claude Code authentication
 
 ## Limitations
 
@@ -280,6 +330,7 @@ Failed PRs:
 - Large repositories may take longer to analyze
 - Some complex refactorings may require human review
 - Rate limiting may occur with many API calls
+- Fork functionality requires proper GitHub token permissions
 
 ## Contributing
 
