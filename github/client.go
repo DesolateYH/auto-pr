@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -264,6 +265,10 @@ func (c *Client) CreatePullRequestFromFork(forkedRepo *RepositoryInfo, title, de
 
 	// For fork PRs, head must be in format "forkOwner:branchName"
 	headBranch := fmt.Sprintf("%s:%s", forkedRepo.Owner, branchName)
+
+	// Debug logging
+	log.Printf("Creating PR from fork: head=%s, base=main, target_repo=%s/%s",
+		headBranch, forkedRepo.OriginalOwner, forkedRepo.Name)
 
 	// Create new pull request
 	newPR := &github.NewPullRequest{

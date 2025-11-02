@@ -295,15 +295,21 @@ func (p *PRCreator) generateBranchName(result claude.AnalysisResult) string {
 		}
 	}
 
-	// Limit length
-	if len(safeTitle) > 30 {
-		safeTitle = safeTitle[:30]
+	// Limit length further for GitHub API compatibility
+	if len(safeTitle) > 20 {
+		safeTitle = safeTitle[:20]
 	}
 
 	// Add timestamp to avoid conflicts
 	timestamp := time.Now().Format("20060102-150405")
 
-	branchName := fmt.Sprintf("%s-%s-%s-%s", prefix, result.Category, safeTitle, timestamp)
+	// Simplified branch name format for maximum compatibility
+	branchName := fmt.Sprintf("%s-%s-%s", prefix, result.Category, timestamp)
+
+	// Add safe title as suffix if it's short enough
+	if safeTitle != "" && len(safeTitle) < 10 {
+		branchName = fmt.Sprintf("%s-%s-%s-%s", prefix, result.Category, safeTitle, timestamp)
+	}
 
 	// Ensure branch name is valid for Git and GitHub API
 	branchName = strings.ReplaceAll(branchName, "--", "-")
