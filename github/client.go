@@ -1,0 +1,269 @@
+package github
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/google/go-github/v56/github"
+	"golang.org/x/oauth2"
+)
+
+type Client struct {
+	*github.Client
+	ctx      context.Context
+	tempDir  string
+	cleanup  bool
+	httpClient *http.Client
+}
+
+type RepositoryInfo struct {
+	Owner   string
+	Name    string
+	CloneURL string
+	LocalPath string
+}
+
+type PullRequest struct {
+	Title       string
+	Description string
+	BranchName  string
+	Files       map[string]string
+	IsDraft     bool
+}
+
+func NewClient(token string, timeout int, tempDir string, cleanup bool) *Client {
+	ctx := context.Background()
+
+	// Create HTTP client with timeout
+	httpClient := &http.Client{
+		Timeout: time.Duration(timeout) * time.Millisecond,
+	}
+
+	// Create OAuth2 token source
+	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})
+	tc := oauth2.NewClient(ctx, ts)
+
+	// Create GitHub client
+	ghClient := github.NewClient(tc)
+
+	return &Client{
+		Client:     ghClient,
+		ctx:        ctx,
+		tempDir:    tempDir,
+		cleanup:    cleanup,
+		httpClient: httpClient,
+	}
+}
+
+func (c *Client) ParseRepositoryURL(repoURL string) (*RepositoryInfo, error) {
+	// Parse various GitHub URL formats
+	// https://github.com/owner/repo
+	// git@github.com:owner/repo.git
+	// https://github.com/owner/repo.git
+
+	var owner, repo string
+
+	if strings.Contains(repoURL, "github.com") {
+		if strings.HasPrefix(repoURL, "git@") {
+			// git@github.com:owner/repo.git
+			parts := strings.Split(repoURL, ":")
+			if len(parts) != 2 {
+				return nil, fmt.Errorf("invalid SSH URL format")
+			}
+			path := strings.TrimSuffix(parts[1], ".git")
+			pathParts := strings.Split(path, "/")
+			if len(pathParts) != 2 {
+				return nil, fmt.Errorf("invalid repository path in SSH URL")
+			}
+			owner, repo = pathParts[0], pathParts[1]
+		} else {
+			// https://github.com/owner/repo or https://github.com/owner/repo.git
+			parts := strings.Split(strings.TrimPrefix(repoURL, "https://github.com/"), "/")
+			if len(parts) < 2 {
+				return nil, fmt.Errorf("invalid HTTPS URL format")
+			}
+			owner = parts[0]
+			repo = strings.TrimSuffix(parts[1], ".git")
+		}
+	} else {
+		// Assume format "owner/repo"
+		parts := strings.Split(repoURL, "/")
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("invalid repository format, expected 'owner/repo'")
+		}
+		owner, repo = parts[0], parts[1]
+	}
+
+	if owner == "" || repo == "" {
+		return nil, fmt.Errorf("owner and repository name cannot be empty")
+	}
+
+	// Create local path
+	localPath := filepath.Join(c.tempDir, owner+"-"+repo)
+
+	return &RepositoryInfo{
+		Owner:     owner,
+		Name:      repo,
+		CloneURL:  fmt.Sprintf("https://github.com/%s/%s.git", owner, repo),
+		LocalPath: localPath,
+	}, nil
+}
+
+func (c *Client) ValidateRepository(repo *RepositoryInfo) error {
+	_, _, err := c.Client.Repositories.Get(c.ctx, repo.Owner, repo.Name)
+	if err != nil {
+		return fmt.Errorf("failed to access repository %s/%s: %w", repo.Owner, repo.Name, err)
+	}
+	return nil
+}
+
+func (c *Client) CloneRepository(repo *RepositoryInfo) error {
+	// Create temp directory
+	if err := os.MkdirAll(c.tempDir, 0755); err != nil {
+		return fmt.Errorf("failed to create temp directory: %w", err)
+	}
+
+	// Check if repository already exists locally
+	if _, err := os.Stat(repo.LocalPath); err == nil {
+		// Repository exists, remove it first
+		if err := os.RemoveAll(repo.LocalPath); err != nil {
+			return fmt.Errorf("failed to remove existing repository: %w", err)
+		}
+	}
+
+	// Clone repository using git command
+	cmd := []string{"git", "clone", repo.CloneURL, repo.LocalPath}
+	if err := c.runCommand(cmd...); err != nil {
+		return fmt.Errorf("failed to clone repository: %w", err)
+	}
+
+	return nil
+}
+
+func (c *Client) CleanupRepository(repo *RepositoryInfo) error {
+	if !c.cleanup {
+		return nil
+	}
+
+	if repo.LocalPath != "" {
+		return os.RemoveAll(repo.LocalPath)
+	}
+	return nil
+}
+
+func (c *Client) CreatePullRequest(repo *RepositoryInfo, pr *PullRequest) (*github.PullRequest, error) {
+	// Create a new branch
+	branchRef := fmt.Sprintf("refs/heads/%s", pr.BranchName)
+
+	// Get default branch to base off of
+	repoInfo, _, err := c.Client.Repositories.Get(c.ctx, repo.Owner, repo.Name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get repository info: %w", err)
+	}
+
+	defaultBranch := repoInfo.GetDefaultBranch()
+
+	// Get the base branch reference
+	baseBranchRef := fmt.Sprintf("refs/heads/%s", defaultBranch)
+	baseRef, _, err := c.Client.Git.GetRef(c.ctx, repo.Owner, repo.Name, baseBranchRef)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get base branch reference: %w", err)
+	}
+
+	// Create new branch reference
+	newRef := &github.Reference{
+		Ref:    &branchRef,
+		Object: baseRef.Object,
+	}
+
+	_, _, err = c.Client.Git.CreateRef(c.ctx, repo.Owner, repo.Name, newRef)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create branch: %w", err)
+	}
+
+	// Create and update files in the new branch
+	for filePath, content := range pr.Files {
+		// Create/update file
+		opts := &github.RepositoryContentFileOptions{
+			Message: github.String(fmt.Sprintf("Update %s", filepath.Base(filePath))),
+			Content: []byte(content),
+			Branch:  &pr.BranchName,
+		}
+
+		_, _, err = c.Client.Repositories.CreateFile(c.ctx, repo.Owner, repo.Name, filePath, opts)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create file %s: %w", filePath, err)
+		}
+	}
+
+	// Create pull request
+	newPR := &github.NewPullRequest{
+		Title:               &pr.Title,
+		Head:                &pr.BranchName,
+		Base:                &defaultBranch,
+		Body:                &pr.Description,
+		Draft:               &pr.IsDraft,
+		MaintainerCanModify: github.Bool(true),
+	}
+
+	pullRequest, _, err := c.Client.PullRequests.Create(c.ctx, repo.Owner, repo.Name, newPR)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create pull request: %w", err)
+	}
+
+	return pullRequest, nil
+}
+
+func (c *Client) GetFileContent(repo *RepositoryInfo, filePath string, branch string) (string, error) {
+	fileContent, _, _, err := c.Client.Repositories.GetContents(c.ctx, repo.Owner, repo.Name, filePath, &github.RepositoryContentGetOptions{
+		Ref: branch,
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to get file content: %w", err)
+	}
+
+	if fileContent == nil {
+		return "", fmt.Errorf("file not found")
+	}
+
+	content, err := fileContent.GetContent()
+	if err != nil {
+		return "", fmt.Errorf("failed to decode file content: %w", err)
+	}
+
+	return content, nil
+}
+
+func (c *Client) ListFiles(repo *RepositoryInfo, branch string, path string) ([]*github.RepositoryContent, error) {
+	_, dirContent, _, err := c.Client.Repositories.GetContents(c.ctx, repo.Owner, repo.Name, path, &github.RepositoryContentGetOptions{
+		Ref: branch,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list directory contents: %w", err)
+	}
+
+	return dirContent, nil
+}
+
+func (c *Client) runCommand(args ...string) error {
+	cmd := exec.Command(args[0], args[1:]...)
+
+	// Capture output for debugging
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	err := cmd.Run()
+	if err != nil {
+		return fmt.Errorf("command failed: %s, stderr: %s", err.Error(), stderr.String())
+	}
+
+	return nil
+}

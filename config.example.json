@@ -1,0 +1,40 @@
+{
+  "github": {
+    "token": "your-github-token-here",
+    "base_url": "https://api.github.com",
+    "timeout": 30000
+  },
+  "claude": {
+    "analysis_prompt": "Please analyze this repository for potential optimizations, bugs, security vulnerabilities, performance issues, and code improvements. Provide specific, actionable suggestions with file paths and code examples where applicable.",
+    "output_format": "json",
+    "timeout": 60000
+  },
+  "analysis": {
+    "scope": "comprehensive",
+    "max_files": 100,
+    "exclude_patterns": [
+      "*.log",
+      "*.tmp",
+      "node_modules/*",
+      ".git/*",
+      "vendor/*",
+      "*.min.js",
+      "*.min.css",
+      "__pycache__",
+      "target",
+      "dist",
+      "build"
+    ]
+  },
+  "pr": {
+    "create_drafts": true,
+    "branch_prefix": "auto-pr/",
+    "pr_title_template": "Auto-PR: {{.Category}} - {{.Title}}",
+    "pr_body_template": "## Summary\n\n{{.Description}}\n\n## Category: {{.Category}}\n**Priority:** {{.Priority}}\n\n## Changes\n\n{{.Changes}}\n\n## Testing\n\n{{.Testing}}\n\n---\n\n🤖 Generated with [auto-pr](https://github.com/yourusername/auto-pr) using Claude Code"
+  },
+  "general": {
+    "log_level": "info",
+    "temp_dir": "/tmp/auto-pr",
+    "cleanup_temp": true
+  }
+}
