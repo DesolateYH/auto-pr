@@ -277,8 +277,10 @@ func (p *PRCreator) generateBranchName(result claude.AnalysisResult) string {
 	// Generate a safe branch name based on category and title
 	prefix := p.config.PR.BranchPrefix
 	if prefix == "" {
-		prefix = "auto-pr/"
+		prefix = "auto-pr"
 	}
+	// Remove any trailing slash from prefix for consistency
+	prefix = strings.TrimSuffix(prefix, "/")
 
 	// Clean and truncate title for branch name
 	title := strings.ToLower(result.Title)
@@ -294,18 +296,21 @@ func (p *PRCreator) generateBranchName(result claude.AnalysisResult) string {
 	}
 
 	// Limit length
-	if len(safeTitle) > 50 {
-		safeTitle = safeTitle[:50]
+	if len(safeTitle) > 30 {
+		safeTitle = safeTitle[:30]
 	}
 
 	// Add timestamp to avoid conflicts
 	timestamp := time.Now().Format("20060102-150405")
 
-	branchName := fmt.Sprintf("%s%s-%s-%s", prefix, result.Category, safeTitle, timestamp)
+	branchName := fmt.Sprintf("%s-%s-%s-%s", prefix, result.Category, safeTitle, timestamp)
 
-	// Ensure branch name is valid for Git
+	// Ensure branch name is valid for Git and GitHub API
 	branchName = strings.ReplaceAll(branchName, "--", "-")
 	branchName = strings.Trim(branchName, "-")
+
+	// Final validation: ensure no slashes in branch name for GitHub API compatibility
+	branchName = strings.ReplaceAll(branchName, "/", "-")
 
 	return branchName
 }
