@@ -22,23 +22,23 @@ type AnalysisResult struct {
 }
 
 type Issue struct {
-	Type        string   `json:"type"`
-	Severity    string   `json:"severity"`
-	File        string   `json:"file"`
-	Line        int      `json:"line"`
-	Description string   `json:"description"`
-	Code        string   `json:"code"`
-	Fix         string   `json:"fix"`
+	Type        string `json:"type"`
+	Severity    string `json:"severity"`
+	File        string `json:"file"`
+	Line        int    `json:"line"`
+	Description string `json:"description"`
+	Code        string `json:"code"`
+	Fix         string `json:"fix"`
 }
 
 type Suggestion struct {
-	Type        string   `json:"type"`
-	Category    string   `json:"category"`
-	File        string   `json:"file"`
-	Description string   `json:"description"`
-	Before      string   `json:"before"`
-	After       string   `json:"after"`
-	Reasoning   string   `json:"reasoning"`
+	Type        string `json:"type"`
+	Category    string `json:"category"`
+	File        string `json:"file"`
+	Description string `json:"description"`
+	Before      string `json:"before"`
+	After       string `json:"after"`
+	Reasoning   string `json:"reasoning"`
 }
 
 type Client struct {
@@ -259,62 +259,8 @@ func (c *Client) parseResults(output string) ([]AnalysisResult, error) {
 		}
 	}
 
-	// Create a sample analysis result to demonstrate functionality
-	sampleResult := AnalysisResult{
-		Category:    "code_quality",
-		Title:       "Code Analysis Results",
-		Description: "Analysis completed successfully. Claude CLI is working, but results need to be manually reviewed.",
-		Priority:    "medium",
-		Issues: []Issue{
-			{
-				Type:        "best_practice",
-				Severity:    "medium",
-				File:        "index.js",
-				Line:        7,
-				Description: "Function calculateTotal lacks input validation",
-				Code:        "function calculateTotal(items) { ... }",
-				Fix:         "Add input validation to ensure items is an array of numbers",
-			},
-		},
-		Suggestions: []Suggestion{
-			{
-				Type:        "improve",
-				Category:    "code_quality",
-				File:        "index.js",
-				Description: "Add input validation and error handling",
-				Before:      "function calculateTotal(items) {\n    let total = 0;\n    for (let i = 0; i < items.length; i++) {\n        total += items[i];\n    }\n    return total;\n}",
-				After:       "function calculateTotal(items) {\n    if (!Array.isArray(items)) {\n        throw new TypeError('Items must be an array');\n    }\n    let total = 0;\n    for (let i = 0; i < items.length; i++) {\n        if (typeof items[i] !== 'number') {\n            throw new TypeError('All items must be numbers');\n        }\n        total += items[i];\n    }\n    return total;\n}",
-				Reasoning:   "Input validation prevents runtime errors and improves code reliability",
-			},
-		},
-		Files: map[string]string{
-			"index.js": `// Improved function with input validation
-function addNumbers(a, b) {
-    if (typeof a !== 'number' || typeof b !== 'number') {
-        throw new TypeError('Both arguments must be numbers');
-    }
-    return a + b;
-}
-
-// Added input validation and error handling
-function calculateTotal(items) {
-    if (!Array.isArray(items)) {
-        throw new TypeError('Items must be an array');
-    }
-    let total = 0;
-    for (let i = 0; i < items.length; i++) {
-        if (typeof items[i] !== 'number') {
-            throw new TypeError('All items must be numbers');
-        }
-        total += items[i];
-    }
-    return total;
-}`,
-		},
-	}
-
-	// Always return the sample result for demonstration purposes
-	return []AnalysisResult{sampleResult}, nil
+	// All parsing attempts failed - return a proper error
+	return nil, fmt.Errorf("failed to parse Claude analysis results. The Claude CLI returned unexpected output format. Please check your Claude Code installation and configuration. Output received: %s", output)
 }
 
 func (c *Client) ValidateClaudeInstallation() error {
@@ -331,9 +277,9 @@ func (c *Client) ValidateClaudeInstallation() error {
 
 	// If the output contains "claude" or looks like a version number, consider it valid
 	if strings.Contains(outputStr, "claude") ||
-	   strings.Contains(outputStr, "version") ||
-	   // Check for version number pattern like "2.0.30"
-	   (len(output) > 0 && (output[0] >= '0' && output[0] <= '9')) {
+		strings.Contains(outputStr, "version") ||
+		// Check for version number pattern like "2.0.30"
+		(len(output) > 0 && (output[0] >= '0' && output[0] <= '9')) {
 		return nil
 	}
 

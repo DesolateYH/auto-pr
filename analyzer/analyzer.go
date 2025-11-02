@@ -14,28 +14,28 @@ import (
 )
 
 type Analyzer struct {
-	config *config.Config
-	ghClient *github.Client
+	config       *config.Config
+	ghClient     *github.Client
 	claudeClient *claude.Client
 }
 
 type AnalysisReport struct {
-	Repository   *github.RepositoryInfo
-	Results      []claude.AnalysisResult
-	Summary      AnalysisSummary
-	Duration     time.Duration
-	Errors       []error
+	Repository *github.RepositoryInfo
+	Results    []claude.AnalysisResult
+	Summary    AnalysisSummary
+	Duration   time.Duration
+	Errors     []error
 }
 
 type AnalysisSummary struct {
-	TotalIssues       int
-	CriticalIssues    int
+	TotalIssues        int
+	CriticalIssues     int
 	HighPriorityIssues int
-	MediumIssues      int
-	LowIssues         int
-	Categories        map[string]int
-	FilesAffected     int
-	PRsRecommended    int
+	MediumIssues       int
+	LowIssues          int
+	Categories         map[string]int
+	FilesAffected      int
+	PRsRecommended     int
 }
 
 func NewAnalyzer(cfg *config.Config, ghClient *github.Client, claudeClient *claude.Client) *Analyzer {
@@ -105,9 +105,7 @@ func (a *Analyzer) AnalyzeRepository(repoURL string) (*AnalysisReport, error) {
 	// Perform analysis with Claude
 	results, err := a.claudeClient.AnalyzeRepository(repoPath)
 	if err != nil {
-		log.Printf("Warning: Claude analysis failed, using demo results: %v", err)
-		// Create demo results for demonstration
-		results = a.createDemoResults(repoPath)
+		return nil, fmt.Errorf("Claude analysis failed: %w. Please ensure Claude Code CLI is properly installed and configured. Installation guide: https://docs.claude.com/claude-code/installation", err)
 	}
 
 	log.Printf("Claude analysis completed, found %d result categories", len(results))
@@ -218,7 +216,7 @@ func (a *Analyzer) shouldIncludeResult(result claude.AnalysisResult, scope strin
 	scopeCategories := map[string][]string{
 		"security":      {"security"},
 		"performance":   {"performance"},
-		"" :        {"code_quality", "style", "best_practice"},
+		"":              {"code_quality", "style", "best_practice"},
 		"dependencies":  {"dependencies"},
 		"documentation": {"documentation"},
 	}
@@ -398,76 +396,4 @@ func (a *Analyzer) generateDiff(before, after string) string {
 	}
 
 	return diff.String()
-}
-
-func (a *Analyzer) createDemoResults(repoPath string) []claude.AnalysisResult {
-	demoResult := claude.AnalysisResult{
-		Category:    "code_quality",
-		Title:       "Code Quality Improvements",
-		Description: "Demo analysis results showing potential improvements in the codebase",
-		Priority:    "medium",
-		Issues: []claude.Issue{
-			{
-				Type:        "best_practice",
-				Severity:    "medium",
-				File:        "index.js",
-				Line:        1,
-				Description: "Missing input validation in functions",
-				Code:        "function addNumbers(a, b) { return a + b; }",
-				Fix:         "Add type checking and validation for function parameters",
-			},
-			{
-				Type:        "performance",
-				Severity:    "low",
-				File:        "index.js",
-				Line:        7,
-				Description: "Inefficient array iteration in calculateTotal function",
-				Code:        "for (let i = 0; i < items.length; i++) { total += items[i]; }",
-				Fix:         "Consider using Array.reduce() for better readability and performance",
-			},
-		},
-		Suggestions: []claude.Suggestion{
-			{
-				Type:        "improve",
-				Category:    "code_quality",
-				File:        "index.js",
-				Description: "Add comprehensive input validation and error handling",
-				Before:      `function addNumbers(a, b) {
-    return a + b;
-}`,
-				After:       `function addNumbers(a, b) {
-    if (typeof a !== 'number' || typeof b !== 'number') {
-        throw new TypeError('Both arguments must be numbers');
-    }
-    return a + b;
-}`,
-				Reasoning:   "Input validation prevents runtime errors and makes the function more robust",
-			},
-		},
-		Files: map[string]string{
-			"index.js": `// Improved functions with input validation
-function addNumbers(a, b) {
-    if (typeof a !== 'number' || typeof b !== 'number') {
-        throw new TypeError('Both arguments must be numbers');
-    }
-    return a + b;
-}
-
-function calculateTotal(items) {
-    if (!Array.isArray(items)) {
-        throw new TypeError('Items must be an array');
-    }
-
-    // Use reduce for better performance
-    return items.reduce((total, item) => {
-        if (typeof item !== 'number') {
-            throw new TypeError('All items must be numbers');
-        }
-        return total + item;
-    }, 0);
-}`,
-		},
-	}
-
-	return []claude.AnalysisResult{demoResult}
 }
