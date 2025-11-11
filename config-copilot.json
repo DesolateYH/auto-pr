@@ -1,0 +1,53 @@
+{
+  "github": {
+    "token": "",
+    "base_url": "https://api.github.com",
+    "timeout": 30000
+  },
+  "claude": {
+    "analysis_prompt": "Please provide a comprehensive analysis in the following JSON format.\n\nIMPORTANT REQUIREMENTS:\n1. MUST return valid JSON only - no extra text before or after the JSON\n2. MUST include at least 3-5 different types of issues/suggestions\n3. For each result, if you provide code changes in suggestions, also provide the complete updated file content in the \"files\" field\n4. Focus on REAL, actionable issues that actually exist in the codebase\n5. Provide specific file paths and line numbers where possible\n\nReturn ONLY this JSON:\n{\n  \"results\": [\n    {\n      \"category\": \"performance|security|code_quality|dependencies|documentation|architecture\",\n      \"title\": \"Brief title of the issue/optimization\",\n      \"description\": \"Detailed description of what needs to be improved\",\n      \"priority\": \"high|medium|low\",\n      \"issues\": [\n        {\n          \"type\": \"bug|performance|security|style|best_practice\",\n          \"severity\": \"critical|high|medium|low\",\n          \"file\": \"path/to/file\",\n          \"line\": 123,\n          \"description\": \"Description of the specific issue\",\n          \"code\": \"Problematic code snippet\",\n          \"fix\": \"Suggested fix\"\n        }\n      ],\n      \"suggestions\": [\n        {\n          \"type\": \"refactor|optimize|fix|improve\",\n          \"category\": \"performance|security|readability|maintainability\",\n          \"file\": \"path/to/file\",\n          \"description\": \"Description of the suggestion\",\n          \"before\": \"Code before change\",\n          \"after\": \"Code after change\",\n          \"reasoning\": \"Why this change is beneficial\"\n        }\n      ],\n      \"files\": {\n        \"path/to/file1\": \"Complete updated content for file1 with all changes applied\",\n        \"path/to/file2\": \"Complete updated content for file2 with all changes applied\"\n      }\n    }\n  ]\n}\n\nANALYSIS FOCUS:\n- Security vulnerabilities (authentication, input validation, SQL injection, XSS, etc.)\n- Performance issues (inefficient algorithms, memory leaks, slow queries)\n- Code quality (error handling, code duplication, naming conventions)\n- Dependencies (outdated packages, known vulnerabilities)\n- Architecture and design patterns\n\nFor each issue found, provide specific, actionable fixes with exact code changes. The \"files\" field should contain the complete updated file content with all suggested changes applied.",
+    "output_format": "json",
+    "timeout": 180,
+    "copilot_api": {
+      "enabled": true,
+      "base_url": "http://localhost:4141",
+      "api_key": "dummy",
+      "timeout": 180
+    }
+  },
+  "analysis": {
+    "scope": "comprehensive",
+    "max_files": 100,
+    "exclude_patterns": [
+      "*.log",
+      "*.tmp",
+      "node_modules/*",
+      ".git/*",
+      "vendor/*",
+      "*.min.js",
+      "*.min.css",
+      "__pycache__",
+      "target",
+      "dist",
+      "build",
+      "*.cache",
+      ".DS_Store",
+      "Thumbs.db",
+      "*.bak",
+      "*.backup",
+      "*.swp",
+      "*.swo"
+    ]
+  },
+  "pr": {
+    "create_drafts": false,
+    "branch_prefix": "auto-pr/",
+    "pr_title_template": "Auto-PR: {{.Category}} - {{.Title}}",
+    "pr_body_template": "## Summary\n\n{{.Description}}\n\n## Category: {{.Category}}\n**Priority:** {{.Priority}}\n\n## Issues Found\n\n{{.Issues}}\n\n## Suggestions\n\n{{.Suggestions}}\n\n## Testing\n\n{{.Testing}}\n\n---\n\n🤖 Generated with [auto-pr](https://github.com/yourusername/auto-pr) using GitHub Copilot via copilot-api"
+  },
+  "general": {
+    "log_level": "info",
+    "temp_dir": "/tmp/auto-pr",
+    "cleanup_temp": true
+  }
+}

@@ -103,18 +103,30 @@ func (a *Analyzer) AnalyzeRepository(repoURL string) (*AnalysisReport, error) {
 	}
 
 	// Perform analysis with Claude
+	log.Printf("🤖 Starting Claude Code analysis...")
+	log.Printf("📁 Repository path for analysis: %s", repoPath)
+	log.Printf("⏱️  Analysis timeout set to %d seconds", a.claudeClient.GetTimeout())
+
 	results, err := a.claudeClient.AnalyzeRepository(repoPath)
 	if err != nil {
+		log.Printf("❌ Claude analysis failed: %v", err)
 		return nil, fmt.Errorf("Claude analysis failed: %w. Please ensure Claude Code CLI is properly installed and configured. Installation guide: https://docs.claude.com/claude-code/installation", err)
 	}
 
-	log.Printf("Claude analysis completed, found %d result categories", len(results))
+	log.Printf("✅ Claude analysis completed successfully!")
+	log.Printf("📊 Found %d result categories from Claude analysis", len(results))
 
 	// Generate summary
+	log.Printf("📈 Generating analysis summary...")
 	summary := a.generateSummary(results)
+	log.Printf("📋 Summary generated - Total Issues: %d, Critical: %d, High: %d, Medium: %d, Low: %d",
+		summary.TotalIssues, summary.CriticalIssues, summary.HighPriorityIssues,
+		summary.MediumIssues, summary.LowIssues)
 
 	// Filter results based on configuration
+	log.Printf("🔍 Filtering results based on configuration (scope: %s)...", a.config.Analysis.Scope)
 	filteredResults := a.filterResults(results)
+	log.Printf("✅ Results filtered - %d categories remain after filtering", len(filteredResults))
 
 	// Create analysis report
 	report := &AnalysisReport{

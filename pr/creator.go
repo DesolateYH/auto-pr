@@ -13,23 +13,23 @@ import (
 )
 
 type PRCreator struct {
-	config  *config.Config
+	config   *config.Config
 	ghClient *gh.Client
 }
 
 type PRCreationResult struct {
-	PR            *github.PullRequest
+	PR             *github.PullRequest
 	AnalysisResult claude.AnalysisResult
-	Success       bool
-	Error         error
-	Duration      time.Duration
+	Success        bool
+	Error          error
+	Duration       time.Duration
 }
 
 type BatchPRResult struct {
-	Repository    *gh.RepositoryInfo
-	Results       []PRCreationResult
-	Summary       PRSummary
-	Duration      time.Duration
+	Repository *gh.RepositoryInfo
+	Results    []PRCreationResult
+	Summary    PRSummary
+	Duration   time.Duration
 }
 
 type PRSummary struct {
@@ -41,7 +41,7 @@ type PRSummary struct {
 
 func NewPRCreator(cfg *config.Config, ghClient *gh.Client) *PRCreator {
 	return &PRCreator{
-		config:  cfg,
+		config:   cfg,
 		ghClient: ghClient,
 	}
 }
@@ -59,8 +59,8 @@ func (p *PRCreator) CreatePR(repo *gh.RepositoryInfo, result claude.AnalysisResu
 		return &PRCreationResult{
 			AnalysisResult: result,
 			Success:        false,
-			Error:         fmt.Errorf("no files to modify for this analysis result"),
-			Duration:      time.Since(startTime),
+			Error:          fmt.Errorf("no files to modify for this analysis result"),
+			Duration:       time.Since(startTime),
 		}, nil
 	}
 
@@ -95,18 +95,18 @@ func (p *PRCreator) CreatePR(repo *gh.RepositoryInfo, result claude.AnalysisResu
 		return &PRCreationResult{
 			AnalysisResult: result,
 			Success:        false,
-			Error:         fmt.Errorf("failed to create pull request: %w", err),
-			Duration:      time.Since(startTime),
+			Error:          fmt.Errorf("failed to create pull request: %w", err),
+			Duration:       time.Since(startTime),
 		}, nil
 	}
 
 	log.Printf("Successfully created PR: %s", pullRequest.GetHTMLURL())
 
 	return &PRCreationResult{
-		PR:            pullRequest,
+		PR:             pullRequest,
 		AnalysisResult: result,
-		Success:       true,
-		Duration:      time.Since(startTime),
+		Success:        true,
+		Duration:       time.Since(startTime),
 	}, nil
 }
 
@@ -176,7 +176,14 @@ func (p *PRCreator) generatePRContent(result claude.AnalysisResult) (title, desc
 		description = p.generateDefaultDescription(result)
 	}
 
-	return title, description, result.Files
+	// If no files to modify but we have suggestions or issues, create a documentation file
+	files = result.Files
+	if len(files) == 0 && (len(result.Suggestions) > 0 || len(result.Issues) > 0) {
+		files = p.generateDocumentationFiles(result)
+		log.Printf("📝 Generated %d documentation files for PR", len(files))
+	}
+
+	return title, description, files
 }
 
 func (p *PRCreator) applyTemplate(template string, result claude.AnalysisResult) string {
@@ -321,16 +328,19 @@ func (p *PRCreator) generateBranchName(result claude.AnalysisResult) string {
 }
 
 func (p *PRCreator) shouldCreatePR(result claude.AnalysisResult) bool {
-	// Don't create PR if there are no files to modify
-	if len(result.Files) == 0 {
-		log.Printf("Skipping PR: no files to modify")
-		return false
-	}
-
 	// Don't create PR if there are no issues or suggestions
 	if len(result.Issues) == 0 && len(result.Suggestions) == 0 {
 		log.Printf("Skipping PR: no issues or suggestions to address")
 		return false
+	}
+
+	// Log what type of content we have
+	if len(result.Files) > 0 {
+		log.Printf("✅ PR eligible: %d files to modify", len(result.Files))
+	} else if len(result.Suggestions) > 0 {
+		log.Printf("✅ PR eligible: %d suggestions (will create documentation PR)", len(result.Suggestions))
+	} else if len(result.Issues) > 0 {
+		log.Printf("✅ PR eligible: %d issues (will create issue documentation PR)", len(result.Issues))
 	}
 
 	// Skip low priority issues if configured
@@ -413,4 +423,92 @@ func (p *PRCreator) ValidatePRCreation(result claude.AnalysisResult) error {
 	}
 
 	return nil
+}
+
+// GenerateDocumentationFiles creates documentation files for issues and suggestions when no code changes are available
+func (p *PRCreator) GenerateDocumentationFiles(result claude.AnalysisResult) map[string]string {
+	return p.generateDocumentationFiles(result)
+}
+
+// generateDocumentationFiles creates documentation files for issues and suggestions when no code changes are available
+func (p *PRCreator) generateDocumentationFiles(result claude.AnalysisResult) map[string]string {
+	files := make(map[string]string)
+
+	// Create a markdown file with detailed analysis and recommendations
+	var doc strings.Builder
+
+	// Header
+	doc.WriteString("# " + result.Title + "\n\n")
+	doc.WriteString("**Category:** " + result.Category + "\n")
+	doc.WriteString("**Priority:** " + result.Priority + "\n\n")
+
+	// Description
+	doc.WriteString("## Description\n\n")
+	doc.WriteString(result.Description + "\n\n")
+
+	// Issues section
+	if len(result.Issues) > 0 {
+		doc.WriteString("## Issues Found\n\n")
+		for i, issue := range result.Issues {
+			doc.WriteString(fmt.Sprintf("### %d. %s\n\n", i+1, issue.Description))
+			doc.WriteString(fmt.Sprintf("- **Type:** %s\n", issue.Type))
+			doc.WriteString(fmt.Sprintf("- **Severity:** %s\n", issue.Severity))
+			if issue.File != "" {
+				doc.WriteString(fmt.Sprintf("- **File:** `%s`\n", issue.File))
+				if issue.Line > 0 {
+					doc.WriteString(fmt.Sprintf("- **Line:** %d\n", issue.Line))
+				}
+			}
+			if issue.Code != "" {
+				doc.WriteString("\n**Problematic Code:**\n```")
+				doc.WriteString(issue.Code)
+				doc.WriteString("```\n\n")
+			}
+			if issue.Fix != "" {
+				doc.WriteString("**Suggested Fix:**\n```\n")
+				doc.WriteString(issue.Fix)
+				doc.WriteString("\n```\n\n")
+			}
+		}
+	}
+
+	// Suggestions section
+	if len(result.Suggestions) > 0 {
+		doc.WriteString("## Recommendations\n\n")
+		for i, suggestion := range result.Suggestions {
+			doc.WriteString(fmt.Sprintf("### %d. %s\n\n", i+1, suggestion.Description))
+			doc.WriteString(fmt.Sprintf("- **Type:** %s\n", suggestion.Type))
+			doc.WriteString(fmt.Sprintf("- **Category:** %s\n", suggestion.Category))
+			if suggestion.File != "" {
+				doc.WriteString(fmt.Sprintf("- **File:** `%s`\n", suggestion.File))
+			}
+			if suggestion.Reasoning != "" {
+				doc.WriteString("\n**Reasoning:**\n")
+				doc.WriteString(suggestion.Reasoning)
+				doc.WriteString("\n\n")
+			}
+			if suggestion.Before != "" && suggestion.After != "" {
+				doc.WriteString("**Code Changes:**\n```diff\n")
+				doc.WriteString(p.generateSimpleDiff(suggestion.Before, suggestion.After))
+				doc.WriteString("```\n\n")
+			}
+		}
+	}
+
+	// Next steps
+	doc.WriteString("## Next Steps\n\n")
+	doc.WriteString("1. Review the issues and suggestions above\n")
+	doc.WriteString("2. Implement the recommended fixes\n")
+	doc.WriteString("3. Test the changes thoroughly\n")
+	doc.WriteString("4. Update relevant documentation\n\n")
+
+	// Footer
+	doc.WriteString("---\n\n")
+	doc.WriteString("*This analysis was automatically generated by auto-pr using Claude Code*\n")
+
+	// Create the documentation file
+	filename := fmt.Sprintf("AUTO_PR_ANALYSIS_%s.md", strings.ToUpper(strings.ReplaceAll(strings.ReplaceAll(result.Category, " ", "_"), "/", "_")))
+	files[filename] = doc.String()
+
+	return files
 }

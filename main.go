@@ -16,14 +16,14 @@ import (
 )
 
 var (
-	version     = "1.0.0"
-	configPath  string
-	repoURL     string
-	scope       string
-	dryRun      bool
+	version      = "1.0.0"
+	configPath   string
+	repoURL      string
+	scope        string
+	dryRun       bool
 	createDrafts bool
-	verbose     bool
-	showVersion bool
+	verbose      bool
+	showVersion  bool
 )
 
 func main() {
@@ -57,9 +57,14 @@ Examples:
   %s -repo owner/repo -config ./config.json
 
 Environment Variables:
-  GITHUB_TOKEN      GitHub personal access token (required)
+  GITHUB_TOKEN      GitHub personal access token (optional, can also use .github_token file)
   AUTO_PR_LOG_LEVEL Log level (debug, info, warn, error)
   AUTO_PR_TEMP_DIR  Temporary directory for repository clones
+
+GitHub Token Sources (in order of priority):
+  1. GITHUB_TOKEN environment variable
+  2. Token from configuration file
+  3. .github_token file in project root
 
 `, os.Args[0], os.Args[0], os.Args[0], os.Args[0])
 	}
@@ -98,6 +103,18 @@ Environment Variables:
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		log.Fatalf("Failed to load configuration: %v", err)
+	}
+
+	// Set environment variables for Copilot API if enabled in config
+	if cfg.Claude.CopilotAPI.Enabled {
+		os.Setenv("USE_COPILOT_API", "true")
+		if cfg.Claude.CopilotAPI.BaseURL != "" {
+			os.Setenv("COPILOT_API_URL", cfg.Claude.CopilotAPI.BaseURL)
+		}
+		if cfg.Claude.CopilotAPI.APIKey != "" {
+			os.Setenv("COPILOT_API_KEY", cfg.Claude.CopilotAPI.APIKey)
+		}
+		log.Printf("🔧 Copilot API enabled from config: %s", cfg.Claude.CopilotAPI.BaseURL)
 	}
 
 	// Override configuration with command line arguments
