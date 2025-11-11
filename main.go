@@ -114,7 +114,7 @@ GitHub Token Sources (in order of priority):
 		if cfg.Claude.CopilotAPI.APIKey != "" {
 			os.Setenv("COPILOT_API_KEY", cfg.Claude.CopilotAPI.APIKey)
 		}
-		log.Printf("🔧 Copilot API enabled from config: %s", cfg.Claude.CopilotAPI.BaseURL)
+		log.Printf("🚀 Copilot API enabled from config - Base URL: %s", cfg.Claude.CopilotAPI.BaseURL)
 	}
 
 	// Override configuration with command line arguments

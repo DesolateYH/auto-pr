@@ -1,38 +1,94 @@
 # Auto-PR
 
-Automated Pull Request Creator using Claude Code analysis. This tool automatically analyzes GitHub repositories for potential optimizations, bugs, security vulnerabilities, and code improvements, then creates draft pull requests with the suggested fixes.
+Automated Pull Request Creator using AI-powered code analysis. This tool automatically analyzes GitHub repositories for potential optimizations, bugs, security vulnerabilities, and code improvements, then creates draft pull requests with the suggested fixes.
+
+## ✨ New: GitHub Copilot API Integration
+
+Auto-PR now supports **GitHub Copilot API** as the primary analysis engine! Use your existing GitHub Copilot subscription for code analysis without needing Claude Code CLI.
+
+🚀 **Quick Start with Copilot:**
+```bash
+# 1. Start Copilot API
+npx copilot-api@latest start
+
+# 2. Run auto-pr (config.json already has Copilot enabled)
+.\auto-pr-copilot.exe -repo https://github.com/owner/repo -config config.json
+```
+
+📚 **See:** [COPILOT_API_SETUP.md](COPILOT_API_SETUP.md) | [COPILOT_API_QUICKSTART.md](COPILOT_API_QUICKSTART.md)
 
 ## Features
 
-- **Comprehensive Analysis**: Detects performance issues, security vulnerabilities, code style improvements, dependency updates, and more
-- **Multi-language Support**: Analyze repositories written in any programming language
-- **Automated PR Creation**: Creates draft pull requests with detailed descriptions and code changes
-- **Configurable Scopes**: Focus on specific types of issues (security, performance, code quality, etc.)
-- **GitHub Integration**: Seamlessly works with GitHub repositories and APIs
-- **Claude Code Integration**: Leverages Claude Code's powerful analysis capabilities
-- **Automatic Forking**: Automatically forks repositories when you don't have write access, then creates PRs back to the original repository
-- **Dry Run Mode**: Preview what PRs would be created without actually creating them
+- **🤖 AI-Powered Analysis**: Use GitHub Copilot API or Claude Code for intelligent code analysis
+- **🔄 Smart Fallback**: Automatically falls back to MCP protocol or Claude CLI if Copilot API is unavailable
+- **🔍 Comprehensive Analysis**: Detects performance issues, security vulnerabilities, code style improvements, dependency updates, and more
+- **🌐 Multi-language Support**: Analyze repositories written in any programming language
+- **📝 Automated PR Creation**: Creates draft pull requests with detailed descriptions and code changes
+- **⚙️ Configurable Scopes**: Focus on specific types of issues (security, performance, code quality, etc.)
+- **🔗 GitHub Integration**: Seamlessly works with GitHub repositories and APIs
+- **🔀 Automatic Forking**: Automatically forks repositories when you don't have write access, then creates PRs back to the original repository
+- **👀 Dry Run Mode**: Preview what PRs would be created without actually creating them
 
 ## Installation
 
 ### Prerequisites
 
 1. **Go**: Go 1.19 or later
-2. **Claude Code**: Claude Code CLI tool installed and configured
-3. **Git**: Git command line tool
-4. **GitHub Token**: Personal access token with repository access
+2. **Git**: Git command line tool
+3. **GitHub Token**: Personal access token with repository access
+4. **Analysis Engine** (choose one):
+   - **Option A: GitHub Copilot API** (Recommended)
+     - Active GitHub Copilot subscription
+     - Node.js installed
+     - Visual Studio Code with Copilot extension
+   - **Option B: Claude Code**
+     - Claude Code CLI tool installed and configured
 
-### Install Claude Code
+### Option A: Setup with Copilot API (Recommended)
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/yourusername/auto-pr.git
+cd auto-pr
+
+# 2. Install dependencies
+go mod tidy
+
+# 3. Build the executable
+go build -o auto-pr-copilot.exe
+
+# 4. Start Copilot API (in a separate terminal)
+npx copilot-api@latest start
+
+# 5. Test the integration
+.\test-copilot.ps1
+
+# 6. Run analysis
+.\auto-pr-copilot.exe -repo https://github.com/owner/repo -config config.json
+```
+
+**Note:** The `config.json` already has Copilot API enabled by default.
+
+### Option B: Setup with Claude Code
 
 Follow the official Claude Code installation guide: https://docs.claude.com/claude-code/installation
-
-### Build Auto-PR
 
 ```bash
 git clone https://github.com/yourusername/auto-pr.git
 cd auto-pr
 go mod tidy
 go build -o auto-pr main.go
+```
+
+Then disable Copilot API in `config.json`:
+```json
+{
+  "claude": {
+    "copilot_api": {
+      "enabled": false
+    }
+  }
+}
 ```
 
 ## Configuration
